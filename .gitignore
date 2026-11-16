@@ -6,6 +6,7 @@ cmake-build-*/
 Inc/git-rev.h
 .settings/language.settings.xml
 .vscode/
+test_fido2/
 
 *.md
 !README.md
@@ -13,3 +14,10 @@ Inc/git-rev.h
 !CMakeLists.txt
 *.pptx
 claude_output/
+
+# Private keys and CA material
+*.key
+*.pem
+*.srl
+
+
