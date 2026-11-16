@@ -19,5 +19,5 @@ claude_output/
 *.key
 *.pem
 *.srl
-
-
+*.csr
+*.der
