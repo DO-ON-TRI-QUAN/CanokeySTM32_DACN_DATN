@@ -292,7 +292,7 @@ Run this command from the `utils/` directory with the virtual environment activa
 
 Background and the old/new identity comparison are in the provisioning report. This section covers only how to run the scripts and what not to break.
 
-### Files (folder `test_fido2/`)
+### Files (folder `utils`)
 
 - `mass-production.py`: from the original CanoKey repo. Creates the CA (`--gen-ca`), generates a device key and certificate with OpenSSL, and writes serial, key, and certificate to the token through the smart-card reader.
 - `attestation-ca-cert.cnf`, `attestation-device-cert.cnf`: identity settings (CA name, device CN/O/C, AAGUID). The AAGUID here must match `ctap.c`.
@@ -320,7 +320,7 @@ Other useful options: `--suite fido2|u2f`, `--save-state state.json` then re-plu
 
 ### Rules
 
-- **Do not remove the key and certificate patterns from `.gitignore`** (`*.pem`, `*.key`, `*.der`, `*.csr`, `ca.srl`, state and report files). `ca.key` and `dev.key` are private keys and must never be committed. If one is pushed by mistake, treat it as compromised and tell the team.
+- **Do not remove the key and certificate patterns from `.gitignore`** (`*.pem`, `*.key`, `*.der`, `*.csr`, `ca.srl`, state and report files). `ca.key` and `dev.key` are private keys and must never be committed. If one is pushed by mistake, treat it as compromised and generate a new set.
 - **Generate once, then test.** Every run of `mass-production.py` creates a new `dev.key`, `dev.pem`, and `dev.der`, even when writing to the token fails. A repeated or failed run leaves files that no longer match what is on the token.
 - **Do not run `--gen-ca` again.** It overwrites `ca.key` and `ca.pem`, and the certificate on the token would no longer chain to the CA.
 - **Do not wipe or re-provision the token without a reason.** The serial can only be set once per token. Redo the whole procedure (chip erase, flash, `--gen-ca`, provision, test) only when starting over on purpose, and back up the old files first.
