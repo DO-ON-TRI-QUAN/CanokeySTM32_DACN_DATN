@@ -73,7 +73,7 @@ files.
 CubeIDE and `build.sh` share these folders. A build from one is reused by the
 other.
 
-### Build from WSL
+### Build from WSL (not being updated or checked for now since the flow is on Windows mostly)
 
 ```shell
 ./build-wsl.sh [--dumb] [--clean]
@@ -130,7 +130,7 @@ and does not stop the build.
 
 ---
 
-## Attestation Provisioning
+## Attestation Provisioning (old, may delete later. Instead, read the new one involves mass-production.py)
 
 This section describes how to provision the attestation key and certificate to the CanoKey STM32 device after flashing the firmware.
 
@@ -287,6 +287,49 @@ Run this command from the `utils/` directory with the virtual environment activa
 - **NFC warnings:** The `6F00` warnings from NFC configuration are expected when the NFC chip is absent; they do not necessarily indicate that attestation provisioning has failed.
 
 ---
+
+## Attestation provisioning and basic tests
+
+Background and the old/new identity comparison are in the provisioning report. This section covers only how to run the scripts and what not to break.
+
+### Files (folder `utils`)
+
+- `mass-production.py`: from the original CanoKey repo. Creates the CA (`--gen-ca`), generates a device key and certificate with OpenSSL, and writes serial, key, and certificate to the token through the smart-card reader.
+- `attestation-ca-cert.cnf`, `attestation-device-cert.cnf`: identity settings (CA name, device CN/O/C, AAGUID). The AAGUID here must match `ctap.c`.
+- `fido_basic_tests.py`: basic FIDO2 and U2F tests (registration, attestation, authentication, error cases, counters, persistence, repeat with timing).
+
+### Setup (Windows)
+
+- Python 3, OpenSSL on the PATH, then in a venv: `pip install fido2 cryptography pyscard`
+- Use an administrator terminal for the default HID transport. `--transport pcsc` works without it.
+- Make sure nothing else holds the token (for example `usbipd`; run `usbipd unbind` if it was shared).
+
+### Provision once
+
+1. Flash the firmware.
+2. Create the CA once: `python mass-production.py --gen-ca`
+3. Run `python mass-production.py`, enter an 8-digit hex serial, press Enter. When it reports "Successfully initialized", stop it with Ctrl-C (it loops and asks for the next serial).
+
+### Test
+
+```
+python fido_basic_tests.py --ca ca.pem --expect-aaguid <AAGUID> --expect-subject "O=<your O>" --save-cert device_cert.pem --report <name>.json
+```
+
+Other useful options: `--suite fido2|u2f`, `--save-state state.json` then re-plug then `--load-state state.json`, `--repeat N`, `--transport pcsc`. The suite should end with all checks passed.
+
+### Rules
+
+- **Do not remove the key and certificate patterns from `.gitignore`** (`*.pem`, `*.key`, `*.der`, `*.csr`, `ca.srl`, state and report files). `ca.key` and `dev.key` are private keys and must never be committed. If one is pushed by mistake, treat it as compromised and generate a new set.
+- **Generate once, then test.** Every run of `mass-production.py` creates a new `dev.key`, `dev.pem`, and `dev.der`, even when writing to the token fails. A repeated or failed run leaves files that no longer match what is on the token.
+- **Do not run `--gen-ca` again.** It overwrites `ca.key` and `ca.pem`, and the certificate on the token would no longer chain to the CA.
+- **Do not wipe or re-provision the token without a reason.** The serial can only be set once per token. Redo the whole procedure (chip erase, flash, `--gen-ca`, provision, test) only when starting over on purpose, and back up the old files first.
+- Keep the backup of `ca.key` private. It is needed to provision more tokens under the same CA.
+
+### Known temporary deviations
+
+- The build skips the user-presence check (`DUMB_DONGLE`, plus two touch checks in `u2f.c` wrapped by the same macro) because there is no touch sensor yet. Remove this when the sensor is integrated.
+- The default admin PIN from the repo scripts is still in use.
 
 ## Hardware
 

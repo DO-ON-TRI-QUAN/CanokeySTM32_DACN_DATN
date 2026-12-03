@@ -6,7 +6,7 @@ prompt             = no
 [attributes_sec]
 
 [distinguished_name_sec]
-CN = CanoKeys FIDO Attestation Root CA No.1
+CN = BK Custom Token Attestation Root CA
 
 [ca_extensions_sec]
 subjectKeyIdentifier = hash
