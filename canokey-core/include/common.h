@@ -9,7 +9,15 @@
 #include <string.h>
 
 #define APDU_BUFFER_SIZE 1340
-#define TOUCH_EXPIRE_TIME 1000
+
+// Conformance tool polls about every 2 secs, so need to extend touch expire time a bit.
+// But only for tool testing, otherwise 1 sec is the default timer for Release build. 
+#ifdef CONFORMANCE_RELAXED_TIMING
+  #define TOUCH_EXPIRE_TIME 4000  
+#else
+  #define TOUCH_EXPIRE_TIME 1000 
+#endif
+
 #define TOUCH_AFTER_PWRON 1500
 
 #ifdef DEBUG_OUTPUT

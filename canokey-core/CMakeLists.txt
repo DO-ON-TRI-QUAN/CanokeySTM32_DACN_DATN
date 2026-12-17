@@ -6,6 +6,7 @@ option(ENABLE_TESTS "Perform unit tests after build" OFF)
 option(ENABLE_FUZZING "Build for fuzzing" OFF)
 option(ENABLE_DEBUG_OUTPUT "Print debug messages" ON)
 option(ENABLE_DUMB_DONGLE "Skip all user-presence test (USE AT YOUR OWN RISK)" OFF)
+option(ENABLE_CONFORMANCE_TIMING "Relax timing/request windows for FIDO conformance tool tests" OFF)
 option(VIRTCARD "Virt Card" OFF)
 
 # To be override by MCU specific cmakelists
@@ -29,6 +30,10 @@ endif ()
 if (ENABLE_DUMB_DONGLE)
     add_definitions(-DDUMB_DONGLE)
 endif (ENABLE_DUMB_DONGLE)
+
+if (ENABLE_CONFORMANCE_TIMING)
+    add_definitions(-DCONFORMANCE_RELAXED_TIMING)
+endif (ENABLE_CONFORMANCE_TIMING)
 
 add_subdirectory(canokey-crypto EXCLUDE_FROM_ALL)
 

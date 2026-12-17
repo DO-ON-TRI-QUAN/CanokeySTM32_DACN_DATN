@@ -25,11 +25,23 @@
       "cacheVariables": {
         "ENABLE_DUMB_DONGLE": "ON"
       }
+    },
+    {
+      "name": "conformance",
+      "displayName": "Conformance - relaxed timing for FIDO tool",
+      "description": "Test tooling only. Longer touch window, no reset/request time windows. Not for release. Shared by build.sh --conformance.",
+      "inherits": "release",
+      "binaryDir": "${sourceDir}/build/conformance",
+      "cacheVariables": {
+        "ENABLE_CONFORMANCE_TIMING": "ON"
+      }
     }
   ],
 
   "buildPresets": [
     { "name": "release", "displayName": "Release",     "configurePreset": "release" },
-    { "name": "dumb",    "displayName": "DUMB_DONGLE", "configurePreset": "dumb" }
+    { "name": "dumb",    "displayName": "DUMB_DONGLE", "configurePreset": "dumb" },
+    { "name": "conformance", "displayName": "Conformance", "configurePreset": "conformance" }
+
   ]
 }

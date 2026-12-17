@@ -1,5 +1,5 @@
 #!/bin/bash
-# Usage (Git Bash): ./scripts/build.sh [--dumb] [--clean]
+# Usage (Git Bash): ./scripts/build.sh [--dumb | --conformance] [--clean]
 
 set -e
 
@@ -10,10 +10,21 @@ PRESET=release
 CLEAN=0
 for arg in "$@"; do
   case "$arg" in
+    --dumb|--conformance)
+      if [ "$PRESET" != "release" ]; then
+        echo "ERROR: --dumb and --conformance cannot be combined." >&2
+        exit 1
+      fi
+      ;;&
     --dumb)
       PRESET=dumb
       echo "WARNING: DUMB_DONGLE build. User-presence checks are disabled." \
            "Development only." >&2
+      ;;
+    --conformance)
+      PRESET=conformance
+      echo "WARNING: CONFORMANCE build. Relaxed timing and no reset/request" \
+           "window checks. Test tooling only, NOT for release." >&2
       ;;
     --clean) CLEAN=1 ;;
     *) echo "Unknown option: $arg" >&2; exit 1 ;;

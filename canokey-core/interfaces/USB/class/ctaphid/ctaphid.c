@@ -42,7 +42,11 @@ void CTAPHID_SendReport(uint8_t *report, uint16_t len) {
 }
 
 static void CTAPHID_SendFrame(void) {
-  callback_send_report((uint8_t *)&frame, sizeof(CTAPHID_FRAME));
+  // Private copy: CTAPHID_SendReport may run the USB task while it waits, and
+  // an incoming packet would then overwrite the shared `frame` before it is sent.
+  static CTAPHID_FRAME tx_frame;
+  memcpy(&tx_frame, &frame, sizeof(tx_frame));
+  callback_send_report((uint8_t *)&tx_frame, sizeof(CTAPHID_FRAME));
 }
 
 static void CTAPHID_SendResponse(uint32_t cid, uint8_t cmd, uint8_t *data, uint16_t len) {

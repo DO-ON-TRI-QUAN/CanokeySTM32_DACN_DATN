@@ -398,7 +398,15 @@ static uint8_t ctap_make_credential(CborEncoder *encoder, uint8_t *params, size_
 
   // 8. [N/A] Else (the makeCredUvNotRqd option ID is present with the value false or is absent)
 
-  // 9. [N/A] If the enterpriseAttestation parameter is present
+  // 9. [N/A] (Not Supported) If the enterpriseAttestation parameter is present
+  //    The authenticator does not advertise the "ep" option, so it is not
+  //    enterprise-attestation capable. CTAP 2.1 requires rejecting the request
+  //    with CTAP1_ERR_INVALID_PARAMETER instead of ignoring the parameter.
+  //    (Conformance: Enterprise Attestation F-2/F-3, consumer profile.)
+  if (mc.parsed_params & PARAM_ENTERPRISE_ATTESTATION) {
+    DBG_MSG("enterpriseAttestation not supported\n");
+    return CTAP1_ERR_INVALID_PARAMETER;
+  }
 
   // 10. If the following statements are all true
   //     a) "rk" and "uv" [ALWAYS TRUE] options are both set to false or omitted.
@@ -782,7 +790,13 @@ static uint8_t ctap_get_assertion(CborEncoder *encoder, uint8_t *params, size_t 
     // 3. If timer since the last call to authenticatorGetAssertion/authenticatorGetNextAssertion is greater than
     //    30 seconds, discard the current authenticatorGetAssertion state and return CTAP2_ERR_NOT_ALLOWED.
     //    This step is OPTIONAL if transport is done over NFC.
+
+    // Disabled for conformance tests, where the tool could request GetAssertion mid-session, 
+    // results in error because the timer could have expired till then.
+  #ifndef CONFORMANCE_RELAXED_TIMING
     if (device_get_tick() - timer > 30000) return CTAP2_ERR_NOT_ALLOWED;
+  #endif
+
     // 4. Select the credential indexed by credentialCounter. (I.e. credentials[n] assuming a zero-based array.)
     // 5. Update the response to include the selected credential’s publicKeyCredentialUserEntity information.
     //    User identifiable information (name, DisplayName, icon) inside the publicKeyCredentialUserEntity MUST NOT be
@@ -966,8 +980,20 @@ static uint8_t ctap_get_assertion(CborEncoder *encoder, uint8_t *params, size_t 
       CHECK_CBOR_RET(ret);
     }
     // 7-f
+
+    // Problem: when the allowList held no usable credential, this path returned
+    //   CTAP2_ERR_NO_CREDENTIALS immediately, before the user-presence step (Step 9).
+    //   The key therefore revealed that the credential doesn't exist without any
+    //   touch, and sent no UPNEEDED keepalives, which P-11 expects.
+    // Fix: wait for user presence here first, using the same condition as Step 9
+    //   (up requested, and no already-set user-present flag with a pinUvAuthParam).
+    //   Only then return NO_CREDENTIALS. Requests with up=false still return at once.
     if (i == ga.allow_list_size) {
       DBG_MSG("no valid credential found in the allow list\n");
+      if (credential_counter == 0 && ga.options.up == OPTION_TRUE) {
+        if (!(ga.parsed_params & PARAM_PIN_UV_AUTH_PARAM) || !cp_get_user_present_flag_value())
+          WAIT(CTAP2_ERR_OPERATION_DENIED);
+      }
       return CTAP2_ERR_NO_CREDENTIALS;
     }
     number_of_credentials = 1;
@@ -1429,6 +1455,44 @@ static uint8_t ctap_get_info(CborEncoder *encoder) {
   return 0;
 }
 
+/* Problem:
+ *   The old check was "if (i < 3 || i >= 63) return POLICY_VIOLATION", where
+ *   i is the index of the last non-zero byte of the decrypted, zero-padded PIN.
+ *   That counts BYTES, so it enforced a minimum of 4 bytes. The spec defines
+ *   the minimum in Unicode CODE POINTS (4 by default, as reported in
+ *   authenticatorGetInfo minPINLength) and the maximum in UTF-8 BYTES (63).
+ *   A PIN of 3 multi-byte characters (for example "eee" with an acute accent,
+ *   6 bytes in UTF-8) passed the byte check, so the key accepted a PIN that
+ *   was too short. Reproduced with python-fido2 after bypassing its own
+ *   client-side length check.
+ * 
+ * Fix:
+ *   - Count code points: every byte that is not a UTF-8 continuation byte
+ *     (10xxxxxx) starts a new code point.
+ *   - Keep the 63-byte maximum as a byte check: last index >= 63 means the
+ *     PIN used all 64 bytes and has no zero padding, so it is too long.
+ *
+ * Limitations:
+ *   - The minimum is hard-coded to PIN_MIN_CODEPOINTS (4) and must match the
+ *     minPINLength value reported by authenticatorGetInfo.
+ *   - UTF-8 validity and Unicode normalization (NFC) are not checked here;
+ *     the spec makes the platform responsible for normalization.
+ */
+
+// Below is the helper function for the check mentioned just above
+
+#define PIN_MIN_CODEPOINTS 4
+
+static bool pin_policy_ok(const uint8_t *pin, uint8_t last) {
+  if (last >= 63) return false;            /* 64 bytes: no room for padding */
+  uint8_t cps = 0;
+  for (uint8_t k = 0; k <= last; k++)
+    if ((pin[k] & 0xC0) != 0x80) cps++;    /* count non-continuation bytes */
+  return cps >= PIN_MIN_CODEPOINTS;
+}
+
+// Helper function end
+
 static uint8_t ctap_client_pin(CborEncoder *encoder, const uint8_t *params, size_t len) {
   CborParser parser;
   CTAP_client_pin cp;
@@ -1498,7 +1562,7 @@ static uint8_t ctap_client_pin(CborEncoder *encoder, const uint8_t *params, size
       i = 63;
       while (i > 0 && cp.new_pin_enc[i] == 0)
         --i;
-      if (i < 3 || i >= 63) return CTAP2_ERR_PIN_POLICY_VIOLATION;
+      if (!pin_policy_ok(cp.new_pin_enc, i)) return CTAP2_ERR_PIN_POLICY_VIOLATION; // See line 1446 for more info
       err = set_pin(cp.new_pin_enc, i + 1);
       if (err < 0) return CTAP2_ERR_UNHANDLED_REQUEST;
       break;
@@ -1561,7 +1625,7 @@ static uint8_t ctap_client_pin(CborEncoder *encoder, const uint8_t *params, size
       i = 63;
       while (i > 0 && cp.new_pin_enc[i] == 0)
         --i;
-      if (i < 3 || i >= 63) return CTAP2_ERR_PIN_POLICY_VIOLATION;
+      if (!pin_policy_ok(cp.new_pin_enc, i)) return CTAP2_ERR_PIN_POLICY_VIOLATION; // See line 1446 for more info
       err = set_pin(cp.new_pin_enc, i + 1);
       if (err < 0) return CTAP2_ERR_UNHANDLED_REQUEST;
       break;
@@ -2000,9 +2064,13 @@ static uint8_t ctap_selection(void) {
 
 static uint8_t ctap_reset_data(void) {
   // If the request comes after 10 seconds of powering up, the authenticator returns CTAP2_ERR_NOT_ALLOWED.
+#ifndef CONFORMANCE_RELAXED_TIMING
+  // Release: reset is only allowed within 10 secs of power-up (CTAP2_ERR_NOT_ALLOWED otherwise).
+  // Disabled for conformance tests, where the tool could resets mid-session, results in error.
   if (device_get_tick() > 10000) {
     return CTAP2_ERR_NOT_ALLOWED;
   }
+#endif
   return ctap_install(1);
 }
 
@@ -2254,7 +2322,12 @@ int ctap_process_apdu_with_src(const CAPDU *capdu, RAPDU *rapdu, ctap_src_t src)
   // Must set current_cmd_src to CTAP_SRC_NONE before return
   current_cmd_src = src;
   SW = SW_NO_ERROR;
-  if (CLA == 0x80) {
+
+  // CLA 0x80 is the CTAP wrapper used over NFC and CCID, not valid over HID. 
+  // Over USB HID it is not a valid class,
+  // so reject it with SW_CLA_NOT_SUPPORTED. This fixes U2F-General-1 F-2, which
+  // got SW_INS_NOT_SUPPORTED because the 0x80 branch checked INS first.
+  if (CLA == 0x80 && src != CTAP_SRC_HID) {
     if (INS == CTAP_INS_MSG) {
       // rapdu buffer size: APDU_BUFFER_SIZE
       size_t len = APDU_BUFFER_SIZE;

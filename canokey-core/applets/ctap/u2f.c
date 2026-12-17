@@ -80,8 +80,10 @@ int u2f_authenticate(const CAPDU *capdu, RAPDU *rapdu) {
 
   if (P1 == U2F_AUTH_CHECK_ONLY) EXCEPT(SW_CONDITIONS_NOT_SATISFIED);
 
+  bool enforce = (P1 != 0x08);   // 0x08 = dont-enforce-user-presence-and-sign
+
   #ifndef DUMB_DONGLE  // DEV ONLY: no touch sensor on this board
-  if (!is_nfc()) {
+  if (enforce && !is_nfc()) {
     start_blinking(2);
     if (get_touch_result() == TOUCH_NO) EXCEPT(SW_CONDITIONS_NOT_SATISFIED);
     set_touch_result(TOUCH_NO);
@@ -90,7 +92,9 @@ int u2f_authenticate(const CAPDU *capdu, RAPDU *rapdu) {
   #endif
 
   len = sizeof(auth_data);
-  uint8_t flags = FLAGS_UP;
+  
+  uint8_t flags = enforce ? FLAGS_UP : 0;
+
   err = ctap_make_auth_data(req->appId, (uint8_t *) &auth_data, flags, NULL, 0, &len, COSE_ALG_ES256, false, 0);
   if (err) EXCEPT(SW_CONDITIONS_NOT_SATISFIED);
 

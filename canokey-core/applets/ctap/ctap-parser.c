@@ -745,6 +745,10 @@ uint8_t parse_make_credential(CborParser *parser, CTAP_make_credential *mc, cons
         DBG_MSG("enterpriseAttestation found\n");
         mc->parsed_params |= PARAM_ENTERPRISE_ATTESTATION;
         // TODO: parse enterpriseAttestation
+
+        // USB TOKEN CAPSTONE 261
+        // Enterprise option is not supported by default, and probably wont be implemented.
+
         break;
 
       default:

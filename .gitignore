@@ -7,6 +7,7 @@ Inc/git-rev.h
 .settings/language.settings.xml
 .vscode/
 test_fido2/
+test_button/
 
 *.md
 !README.md

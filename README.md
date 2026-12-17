@@ -23,6 +23,27 @@ It works on modern Linux/Windows/macOS operating systems without additional driv
 
 ---
 
+# Latest updates for FIDO Conformance Tool tests (temporary, need clean up later)
+## NEW Build modes
+
+- `./build.sh` builds the normal Release firmware. Use this for real use and for quick checks.
+- `./build.sh --conformance` builds the same Release firmware with `CONFORMANCE_RELAXED_TIMING` defined. It is for runs of the FIDO conformance tool, where a person touches the pad by hand, and must not be used as the real firmware. It relaxes three timers:
+  1. The touch stays valid for 4000 ms instead of 1000 ms, because the tool re-sends U2F requests only every ~3.2 s.
+  2. [the 10-second window after power-up for `authenticatorReset`]
+  3. [the 30-second limit on the saved getAssertion state before getNextAssertion]
+
+## Metadata for the conformance tool
+- Each test suite in the tool need a metadata JSON file loaded in.
+- For each new set of keys and certs (ca.* and dev.*), both metadata files (BK_CTAP2_metadata.json & BK_U2F_metadata.json) have to be patched (otherwise attestation mismatches will happen).
+- For BK_U2F_base.json, this file is for checking the format of U2F metadata before patching. Do not use this file as main metadata or modify/delete it.
+
+`utils/patch_all.sh` (Git Bash) runs `patch_metadata.py` commands for both the U2F and CTAP2 metadata files. Load the patched files, not the originals, into the tool.
+
+## Utility clean up script
+- `utils/clean_keys.sh` (Git Bash) will find all ca.* and dev.* in utils/ (not the patterns of .pem, .key ...) and delete them. 
+- When the script is ran, all files to be deleted will be listed out (should be 7 of them), then a [y/N] option appears. Any keys pressed other than `y` or `Y` will cancel the operation. Otherwise it will start and delete those files.
+
+
 ## Building this fork (STYL Solutions)
 
 This fork differs from upstream in three ways:
@@ -344,6 +365,7 @@ For demonstration purposes, you may run this project on the [NUCLEO-L432KC](http
 
 - D2 (PA12) <-> USB D+
 - D10 (PA11) <-> USB D-
+- D9 (PA8) <-> Button's SIG/IO
 - GND <-> USB GND
 
 Then connect the micro USB on NUCLEO to PC for powering and firmware downloading.
